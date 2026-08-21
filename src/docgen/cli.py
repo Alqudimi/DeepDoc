@@ -1,22 +1,26 @@
 """Command-line interface for the documentation generator."""
 
-import sys
-import logging
-from pathlib import Path
-from typing import Optional
 import argparse
+import logging
+import sys
+from pathlib import Path
 
 from rich.console import Console
-from rich.panel import Panel
-from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TimeElapsedColumn
-from rich.prompt import Prompt, Confirm
-from rich.table import Table
 from rich.logging import RichHandler
-from rich import print as rprint
+from rich.panel import Panel
+from rich.progress import (
+    BarColumn,
+    Progress,
+    SpinnerColumn,
+    TextColumn,
+    TimeElapsedColumn,
+)
+from rich.prompt import Confirm
+from rich.table import Table
 
 from .core.config import Config
-from .core.scanner import ProjectScanner
 from .core.llm_client import LLMClient
+from .core.scanner import ProjectScanner
 from .core.workflow import DocumentationWorkflow
 from .generators.doc_writer import DocumentationWriter
 
@@ -31,7 +35,7 @@ class DocumentationCLI:
         self.config = None
         self.console = console
     
-    def run(self, args: Optional[list] = None):
+    def run(self, args: list | None = None):
         """Run the CLI application."""
         parser = self._create_parser()
         parsed_args = parser.parse_args(args)
@@ -111,7 +115,7 @@ class DocumentationCLI:
         
         if config_path.exists():
             overwrite = Confirm.ask(
-                f"[yellow]config.yaml already exists. Overwrite?[/yellow]",
+                "[yellow]config.yaml already exists. Overwrite?[/yellow]",
                 default=False
             )
             if not overwrite:
@@ -121,10 +125,10 @@ class DocumentationCLI:
         if example_path.exists():
             import shutil
             shutil.copy(example_path, config_path)
-            self.console.print(f"[green]✓[/green] Created config.yaml from template")
+            self.console.print("[green]✓[/green] Created config.yaml from template")
         else:
             Config().save(str(config_path))
-            self.console.print(f"[green]✓[/green] Created default config.yaml")
+            self.console.print("[green]✓[/green] Created default config.yaml")
         
         self.console.print("\n[cyan]Edit config.yaml to customize documentation generation.[/cyan]")
     
@@ -193,7 +197,7 @@ class DocumentationCLI:
                 self.console.print("[green]✓[/green] Ollama connection successful\n")
             else:
                 self.console.print("[yellow]⚠[/yellow] Ollama server responded with unexpected status\n")
-        except Exception as e:
+        except (requests.RequestException, OSError):
             self.console.print(
                 f"[red]✗[/red] Cannot connect to Ollama at {base_url}\n"
                 f"[yellow]Please ensure Ollama is running:[/yellow]\n"
@@ -206,13 +210,14 @@ class DocumentationCLI:
     def _generate_documentation(self, project_path: str):
         """Generate documentation with progress tracking."""
         import time
-        from ..utils.notifier import Notifier
+
+        from .utils.notifier import Notifier
         
         start_time = time.time()
         
         scanner = ProjectScanner(self.config)
         llm_client = LLMClient(self.config)
-        workflow = DocumentationWorkflow(scanner, llm_client, self.config)
+        workflow = DocumentationWorkflow(self.config, llm_client, scanner)
         writer = DocumentationWriter(self.config)
         notifier = Notifier(self.config)
         

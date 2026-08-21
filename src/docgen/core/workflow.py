@@ -1,7 +1,7 @@
 """Workflow orchestration for documentation generation."""
 
 import logging
-from typing import Dict, Any
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +15,7 @@ class DocumentationWorkflow:
         self.llm_client = llm_client
         self.scanner = scanner
     
-    def run(self, project_path: str) -> Dict[str, Any]:
+    def run(self, project_path: str) -> dict[str, Any]:
         """
         Run the documentation generation workflow.
         
@@ -29,16 +29,23 @@ class DocumentationWorkflow:
         overview = self.llm_client.generate_project_overview(analysis)
         state['overview'] = overview
         
-        readme = self.llm_client.generate_readme(analysis)
+        readme = self.llm_client.generate_readme_content(
+            analysis,
+            overview,
+            self.config.get('documentation', default={}),
+        )
         state['readme'] = readme
         
-        architecture = self.llm_client.generate_architecture_docs(analysis)
+        architecture = self.llm_client.generate_architecture_doc(analysis)
         state['architecture'] = architecture
         
-        api_docs = self.llm_client.generate_api_docs(analysis)
+        api_docs = self.llm_client.generate_api_documentation(
+            analysis.get('files', []),
+            analysis.get('name', 'Project'),
+        )
         state['api'] = api_docs
         
-        summary = self.llm_client.generate_project_summary(analysis)
+        summary = self.llm_client.generate_project_summary(analysis, overview)
         state['summary'] = summary
         
         return state

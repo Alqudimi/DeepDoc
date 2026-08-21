@@ -22,6 +22,13 @@ dependencies = [
     "pytest>=8.4.2",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
+    "coverage",
+]
+
 [project.scripts]
 docgen = "src.docgen.cli:main"
 
