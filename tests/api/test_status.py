@@ -3,8 +3,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from src.api.core.task_manager import TaskStatus, task_manager
 from src.api.main import app
-from src.api.core.task_manager import task_manager, TaskStatus
 
 
 @pytest.fixture

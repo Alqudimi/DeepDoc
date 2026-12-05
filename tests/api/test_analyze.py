@@ -1,13 +1,13 @@
 """Tests for analyze endpoint."""
 
-import pytest
 import tempfile
-import os
 from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
-from src.api.main import app
 from src.api.core.task_manager import task_manager
+from src.api.main import app
 
 
 @pytest.fixture
@@ -48,11 +48,12 @@ def test_analyze_both_params(client, temp_project):
     with open(temp_project + "/../dummy.zip", "wb") as f:
         f.write(b"PK\x03\x04")
     
-    response = client.post(
-        "/analyze",
-        data={"project_path": temp_project},
-        files={"zip_file": ("test.zip", open(temp_project + "/../dummy.zip", "rb"), "application/zip")}
-    )
+    with open(temp_project + "/../dummy.zip", "rb") as f:
+        response = client.post(
+            "/analyze",
+            data={"project_path": temp_project},
+            files={"zip_file": ("test.zip", f, "application/zip")}
+        )
     assert response.status_code == 400
     assert "Provide either project_path or zip_file, not both" in response.json()["detail"]
 
