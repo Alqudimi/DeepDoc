@@ -1,13 +1,13 @@
 """Documentation generation service that reuses CLI logic."""
 
 import asyncio
+import logging
 import os
 import shutil
-import zipfile
 import tempfile
-from pathlib import Path
-from typing import Dict, Optional, Any
-import logging
+import zipfile
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any, Dict, Optional
 
 from ...docgen.core.config import Config
 from ...docgen.core.scanner import ProjectScanner
@@ -125,21 +125,41 @@ class DocumentationService:
             )
     
     async def extract_zip(self, zip_path: str, extract_to: str) -> str:
-        """Extract ZIP file and return the project directory."""
+        """Extract ZIP file after rejecting members that escape the destination."""
         try:
+            destination = Path(extract_to).resolve()
             with zipfile.ZipFile(zip_path, 'r') as zip_ref:
-                zip_ref.extractall(extract_to)
-            
-            extracted_items = os.listdir(extract_to)
-            if len(extracted_items) == 1 and os.path.isdir(os.path.join(extract_to, extracted_items[0])):
-                return os.path.join(extract_to, extracted_items[0])
-            
-            return extract_to
-            
+                members = zip_ref.infolist()
+                for member in members:
+                    normalized_name = member.filename.replace('\\\\', '/')
+                    member_path = PurePosixPath(normalized_name)
+                    target_path = (destination / Path(*member_path.parts)).resolve()
+                    windows_path = PureWindowsPath(normalized_name)
+                    if (
+                        member_path.is_absolute()
+                        or windows_path.is_absolute()
+                        or windows_path.drive
+                        or '..' in member_path.parts
+                    ):
+                        raise ValueError(
+                            f"Unsafe ZIP member path: {member.filename!r}"
+                        )
+                    if target_path != destination and destination not in target_path.parents:
+                        raise ValueError(
+                            f"Unsafe ZIP member path: {member.filename!r}"
+                        )
+                zip_ref.extractall(destination)
+
+            extracted_items = os.listdir(destination)
+            if len(extracted_items) == 1 and os.path.isdir(destination / extracted_items[0]):
+                return str(destination / extracted_items[0])
+
+            return str(destination)
+
         except Exception as e:
             logger.error(f"Failed to extract ZIP: {e}")
             raise ValueError(f"Invalid ZIP file: {e}")
-    
+
     def get_documentation_files(self, project_path: str, task_id: Optional[str] = None) -> Dict[str, str]:
         """Read generated documentation files."""
         docs = {}

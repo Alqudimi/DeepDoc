@@ -1,13 +1,15 @@
 """Tests for analyze endpoint."""
 
-import pytest
 import tempfile
-import os
+import zipfile
 from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
-from src.api.main import app
 from src.api.core.task_manager import task_manager
+from src.api.main import app
+from src.api.routes.analyze import doc_service
 
 
 @pytest.fixture
@@ -48,11 +50,12 @@ def test_analyze_both_params(client, temp_project):
     with open(temp_project + "/../dummy.zip", "wb") as f:
         f.write(b"PK\x03\x04")
     
-    response = client.post(
-        "/analyze",
-        data={"project_path": temp_project},
-        files={"zip_file": ("test.zip", open(temp_project + "/../dummy.zip", "rb"), "application/zip")}
-    )
+    with open(temp_project + "/../dummy.zip", "rb") as zip_file:
+        response = client.post(
+            "/analyze",
+            data={"project_path": temp_project},
+            files={"zip_file": ("test.zip", zip_file, "application/zip")}
+        )
     assert response.status_code == 400
     assert "Provide either project_path or zip_file, not both" in response.json()["detail"]
 
@@ -129,3 +132,33 @@ def test_analyze_invalid_config_json(client, temp_project):
     )
     assert response.status_code == 400
     assert "Invalid config_overrides JSON" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_extract_zip_rejects_path_traversal(tmp_path):
+    """ZIP members must not be able to write outside the extraction root."""
+    archive = tmp_path / "malicious.zip"
+    extraction_root = tmp_path / "extracted"
+    extraction_root.mkdir()
+    with zipfile.ZipFile(archive, "w") as zip_file:
+        zip_file.writestr("../escaped.txt", "must not be written")
+
+    with pytest.raises(ValueError, match="Unsafe ZIP member path"):
+        await doc_service.extract_zip(str(archive), str(extraction_root))
+
+    assert not (tmp_path / "escaped.txt").exists()
+
+
+@pytest.mark.asyncio
+async def test_extract_zip_accepts_nested_project(tmp_path):
+    """A normal archive still returns its single top-level project directory."""
+    archive = tmp_path / "project.zip"
+    extraction_root = tmp_path / "extracted"
+    extraction_root.mkdir()
+    with zipfile.ZipFile(archive, "w") as zip_file:
+        zip_file.writestr("project/main.py", "print('ok')")
+
+    result = await doc_service.extract_zip(str(archive), str(extraction_root))
+
+    assert result == str(extraction_root / "project")
+    assert (extraction_root / "project" / "main.py").read_text() == "print('ok')"
